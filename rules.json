@@ -1,0 +1,30 @@
+[
+    {
+        "enabled": true,
+        "id": 1,
+        "name": "เข้าหน้า /admin",
+        "regex": "GET\\s+/admin\\b",
+        "risk": "ต่ำ"
+    },
+    {
+        "enabled": true,
+        "id": 2,
+        "name": "เข้าหน้า /phpmyadmin",
+        "regex": "GET\\s+/phpmyadmin\\b",
+        "risk": "ต่ำ"
+    },
+    {
+        "enabled": true,
+        "id": 3,
+        "name": "SSH login ผิดพลาด",
+        "regex": "Failed password for .* from ([\\d\\.]+)",
+        "risk": "ต่ำ"
+    },
+    {
+        "enabled": true,
+        "id": 4,
+        "name": "Snort Alert - SQL Injection",
+        "regex": "SQL injection attempt",
+        "risk": "ต่ำ"
+    }
+]

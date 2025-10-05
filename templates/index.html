@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Firewall Dashboard</title>
+    <link href="{{ url_for('static', filename='css/tailwind.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/custom-fonts.css') }}" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #030712; color: #d1d5db; }
+        .risk-สูง { background-color: #ef4444; color: #ffffff; }
+        .risk-กลาง { background-color: #f97316; color: #ffffff; }
+        .risk-ต่ำ { background-color: #22c55e; color: #ffffff; }
+        .status-blocked { background-color: #dc2626; color: #ffffff; }
+        .status-allowed { background-color: #16a34a; color: #ffffff; }
+        .modal-backdrop { transition: opacity 0.3s ease; }
+        .modal-content { transition: transform 0.3s ease, opacity 0.3s ease; }
+        .tab-btn.active { border-color: #4f46e5; color: #e0e7ff; background-color: #3730a3; }
+        .table-row-hover:hover { background-color: #1f2937; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        details > summary { list-style: none; }
+        details > summary::-webkit-details-marker { display: none; }
+        details[open] > summary .accordion-arrow { transform: rotate(90deg); }
+        
+        #rule-tooltip {
+            position: absolute;
+            z-index: 100;
+            transition: opacity 0.2s;
+            pointer-events: none;
+        }
+        /* [ใหม่] Spinner Animation */
+        .spinner {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+<div class="container mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+    <!-- Header -->
+    <header class="flex flex-wrap justify-between items-center gap-4 pb-6 border-b border-gray-800">
+        <div class="flex items-center space-x-4">
+            <svg class="w-10 h-10 text-indigo-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>
+            <h1 class="text-2xl sm:text-3xl font-bold text-gray-100">Firewall Dashboard</h1>
+        </div>
+        <div class="flex items-center space-x-3">
+            <button id="refresh-btn" class="px-4 py-2 bg-gray-700 text-gray-200 rounded-lg hover:bg-gray-600 transition flex items-center space-x-2 text-sm font-semibold">
+                <!-- [ปรับปรุง] ไอคอนสำหรับ Refresh และ Spinner -->
+                <svg id="refresh-icon" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 110 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" /></svg>
+                <svg id="spinner-icon" class="h-5 w-5 spinner hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 12v3m9-9h-3m-12 0H3m16.03-6.03l-2.12 2.12M7.09 16.91l-2.12 2.12M16.91 7.09l2.12-2.12M5.01 5.01L7.13 7.13" /></svg>
+                <span id="refresh-text">Refresh</span>
+            </button>
+            <button id="settings-btn" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition flex items-center space-x-2 text-sm font-semibold">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M5 4a1 1 0 00-2 0v7.268a2 2 0 000 3.464V16a1 1 0 102 0v-1.268a2 2 0 000-3.464V4zM11 4a1 1 0 10-2 0v1.268a2 2 0 000 3.464V16a1 1 0 102 0V8.732a2 2 0 000-3.464V4zM16 3a1 1 0 011 1v7.268a2 2 0 010 3.464V16a1 1 0 11-2 0v-1.268a2 2 0 010-3.464V4a1 1 0 011-1z" /></svg>
+                <span>Settings</span>
+            </button>
+            <a href="/history" class="px-4 py-2 bg-gray-700 text-gray-200 rounded-lg hover:bg-gray-600 transition text-sm font-semibold">History</a>
+            <a href="/logout" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition text-sm font-semibold">Logout</a>
+        </div>
+    </header>
+
+    <!-- IP Table Card -->
+    <div class="bg-gray-900 shadow-2xl rounded-2xl overflow-hidden border border-gray-800">
+        <div class="p-6">
+            <h2 class="text-xl font-bold text-gray-200">Active Suspicious IPs</h2>
+            <p class="text-gray-400 text-sm mt-1">Real-time threats detected by the system.</p>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-800">
+                <thead class="bg-gray-800">
+                    <tr>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">Source IP</th>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">Destination (เป้าหมาย)</th>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">Reason</th>
+                        <th class="px-6 py-4 text-center text-xs font-bold text-gray-400 uppercase tracking-wider">Risk</th>
+                        <th class="px-6 py-4 text-center text-xs font-bold text-gray-400 uppercase tracking-wider">Status</th>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">Last Seen</th>
+                        <th class="px-6 py-4 text-center text-xs font-bold text-gray-400 uppercase tracking-wider">Count</th>
+                        <th class="px-6 py-4 text-center text-xs font-bold text-gray-400 uppercase tracking-wider">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="ip-table-body" class="divide-y divide-gray-800">
+                    <!-- [ปรับปรุง] Loading State ที่ดีขึ้น -->
+                    <tr><td colspan="8" class="text-center py-16 text-gray-500">
+                        <div class="flex justify-center items-center space-x-3">
+                            <svg class="h-6 w-6 text-gray-500 spinner" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 12v3m9-9h-3m-12 0H3m16.03-6.03l-2.12 2.12M7.09 16.91l-2.12 2.12M16.91 7.09l2.12-2.12M5.01 5.01L7.13 7.13" /></svg>
+                            <span>Loading data...</span>
+                        </div>
+                    </td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settings-modal" class="modal-backdrop fixed inset-0 bg-black/80 flex items-center justify-center p-4 opacity-0 pointer-events-none z-50">
+    <div class="modal-content bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl w-full max-w-4xl transform scale-95 opacity-0 max-h-[90vh] flex flex-col">
+        <div class="flex justify-between items-center p-5 border-b border-gray-800">
+            <h2 class="text-xl font-bold text-white">System Settings</h2>
+            <button id="settings-close-btn" class="p-2 rounded-full text-gray-400 hover:bg-gray-700 hover:text-white transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+        </div>
+
+        <div class="px-5 pt-2 flex-shrink-0 border-b border-gray-800">
+            <div class="flex space-x-1">
+                <button data-tab="rules" class="tab-btn px-4 py-2 rounded-t-lg text-gray-300 font-semibold transition border-b-2 border-transparent">Rules</button>
+                <button data-tab="network" class="tab-btn px-4 py-2 rounded-t-lg text-gray-300 font-semibold transition border-b-2 border-transparent">Network</button>
+                <button data-tab="user" class="tab-btn px-4 py-2 rounded-t-lg text-gray-300 font-semibold transition border-b-2 border-transparent">User</button>
+            </div>
+        </div>
+
+        <div class="p-6 overflow-y-auto flex-grow">
+            <!-- Unified Rules Tab -->
+            <div id="rules-tab" class="tab-content space-y-4"></div>
+            <!-- Network Tab -->
+            <div id="network-tab" class="tab-content hidden space-y-8 max-w-2xl mx-auto"></div>
+            <!-- User Tab -->
+            <div id="user-tab" class="tab-content hidden space-y-6 max-w-md mx-auto"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Result Modal -->
+<div id="result-modal" class="modal-backdrop fixed inset-0 bg-black/80 flex items-center justify-center p-4 opacity-0 pointer-events-none z-[60]">
+    <div id="result-modal-content" class="bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl w-full max-w-sm text-center p-8 transform scale-95 opacity-0 transition-all duration-300">
+        <div id="result-modal-icon" class="mx-auto mb-4"></div>
+        <h3 id="result-modal-title" class="text-2xl font-bold text-white mb-2"></h3>
+        <p id="result-modal-message" class="text-gray-400 mb-6"></p>
+        <button id="result-modal-close-btn" class="w-full px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition font-semibold">OK</button>
+    </div>
+</div>
+
+<!-- Rule Information Tooltip -->
+<div id="rule-tooltip" class="hidden absolute z-[100] p-4 text-sm text-gray-200 bg-gray-800 rounded-lg shadow-lg border border-gray-600 max-w-xs w-full">
+    <!-- Content will be injected by JavaScript -->
+</div>
+
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const refreshBtn = document.getElementById('refresh-btn');
+    const settingsBtn = document.getElementById('settings-btn');
+    const settingsModal = document.getElementById('settings-modal');
+    const settingsCloseBtn = document.getElementById('settings-close-btn');
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabContents = document.querySelectorAll('.tab-content');
+    let currentRules = [];
+
+    // --- Result Modal ---
+    const resultModal = document.getElementById('result-modal');
+    const resultModalContent = document.getElementById('result-modal-content');
+    const resultModalIcon = document.getElementById('result-modal-icon');
+    const resultModalTitle = document.getElementById('result-modal-title');
+    const resultModalMessage = document.getElementById('result-modal-message');
+    const resultModalCloseBtn = document.getElementById('result-modal-close-btn');
+    const successIcon = `<svg class="h-16 w-16 text-green-500 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>`;
+    const failureIcon = `<svg class="h-16 w-16 text-red-500 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" /></svg>`;
+
+    function showResultModal(title, message, isSuccess) {
+        resultModalIcon.innerHTML = isSuccess ? successIcon : failureIcon;
+        resultModalTitle.textContent = title;
+        resultModalMessage.textContent = message;
+        resultModal.classList.remove('opacity-0', 'pointer-events-none');
+        resultModalContent.classList.remove('scale-95', 'opacity-0');
+    }
+    function hideResultModal() {
+        resultModalContent.classList.add('scale-95', 'opacity-0');
+        resultModal.classList.add('opacity-0');
+        setTimeout(() => resultModal.classList.add('pointer-events-none'), 300);
+    }
+    resultModalCloseBtn.addEventListener('click', hideResultModal);
+
+    // --- Settings Modal Logic ---
+    function showSettingsModal() {
+        settingsModal.classList.remove('opacity-0', 'pointer-events-none');
+        settingsModal.querySelector('.modal-content').classList.remove('scale-95', 'opacity-0');
+        loadDataForActiveTab();
+    }
+    function hideSettingsModal() {
+        settingsModal.querySelector('.modal-content').classList.add('scale-95', 'opacity-0');
+        settingsModal.classList.add('opacity-0');
+        setTimeout(() => settingsModal.classList.add('pointer-events-none'), 300);
+    }
+    settingsBtn.addEventListener('click', showSettingsModal);
+    settingsCloseBtn.addEventListener('click', hideSettingsModal);
+    settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) hideSettingsModal();
+    });
+
+    // --- API Call ---
+    async function apiCall(url, options = {}) {
+        try {
+            const response = await fetch(url, options);
+            const contentType = response.headers.get("content-type");
+            if (!response.ok) {
+                let errorMessage;
+                if (contentType && contentType.includes("application/json")) {
+                    errorMessage = (await response.json()).message || `HTTP Error: ${response.status}`;
+                } else {
+                    errorMessage = `Server Error: ${response.status}. Not a JSON response.`;
+                }
+                throw new Error(errorMessage);
+            }
+            if (contentType && contentType.includes("application/json")) {
+                return await response.json();
+            } else {
+                // If the response is not JSON (e.g., a redirect to login), reload the page.
+                window.location.reload();
+                return new Promise(() => {}); 
+            }
+        } catch (error) {
+            console.error("API Call failed:", error); // Log the full error
+            showResultModal('API Error', error.message, false);
+            return null;
+        }
+    }
+
+    // --- [ปรับปรุง] Main Dashboard Table ---
+    const refreshIcon = document.getElementById('refresh-icon');
+    const spinnerIcon = document.getElementById('spinner-icon');
+    const refreshText = document.getElementById('refresh-text');
+
+    async function loadIPs() {
+        // Start loading animation
+        refreshBtn.disabled = true;
+        refreshIcon.classList.add('hidden');
+        spinnerIcon.classList.remove('hidden');
+        refreshText.textContent = 'Loading...';
+
+        const data = await apiCall('/api/ips');
+        
+        // Stop loading animation
+        refreshBtn.disabled = false;
+        spinnerIcon.classList.add('hidden');
+        refreshIcon.classList.remove('hidden');
+        refreshText.textContent = 'Refresh';
+
+        if (!data) return;
+        const tbody = document.getElementById('ip-table-body');
+        tbody.innerHTML = '';
+        if (data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8" class="text-center py-16 text-gray-500">No active suspicious IPs found.</td></tr>';
+            return;
+        }
+        data.forEach(r => {
+            const tr = document.createElement('tr');
+            const isBlocked = r.blocked === 1;
+            const riskClass = `risk-${(r.risk || 'ต่ำ').toLowerCase()}`;
+            const statusClass = isBlocked ? 'status-blocked' : 'status-allowed';
+            tr.className = "table-row-hover transition-colors duration-200";
+            tr.innerHTML = `
+                <td class="px-6 py-4 whitespace-nowrap font-mono text-indigo-300">${r.ip}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-gray-400">${r.source_host}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-gray-300">${r.reason}</td>
+                <td class="px-6 py-4 text-center"><span class="px-3 py-1 text-xs font-bold rounded-full shadow-md ${riskClass}">${r.risk}</span></td>
+                <td class="px-6 py-4 text-center"><span class="px-3 py-1 text-xs font-bold rounded-full shadow-md ${statusClass}">${isBlocked ? 'Blocked' : 'Allowed'}</span></td>
+                <td class="px-6 py-4 whitespace-nowrap text-gray-400">${new Date(r.last_seen).toLocaleString()}</td>
+                <td class="px-6 py-4 text-center font-semibold text-gray-300">${r.occurrences}</td>
+                <td class="px-6 py-4 text-center">
+                    <button class="toggle-block-btn px-3 py-1 text-sm rounded-md ${isBlocked ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'} text-white transition font-semibold">${isBlocked ? 'Unblock' : 'Block'}</button>
+                </td>`;
+            tbody.appendChild(tr);
+            tr.querySelector('.toggle-block-btn').addEventListener('click', () => toggleBlock(r.ip));
+        });
+    }
+
+    async function toggleBlock(ip) {
+        const result = await apiCall('/api/toggle_block', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ip }) });
+        if (result && result.success) {
+            showResultModal('Success', result.message, true);
+            loadIPs();
+        }
+    }
+    refreshBtn.addEventListener('click', loadIPs);
+
+
+    // --- Settings Tabs ---
+    tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const tabId = btn.dataset.tab;
+            tabBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            tabContents.forEach(tc => tc.classList.add('hidden'));
+            document.getElementById(`${tabId}-tab`).classList.remove('hidden');
+            loadDataForActiveTab();
+        });
+    });
+
+    function loadDataForActiveTab() {
+        const activeTab = document.querySelector('.tab-btn.active')?.dataset.tab;
+        if (!activeTab) return;
+        switch(activeTab) {
+            case 'rules':
+                loadRules();
+                loadSnortRules();
+                break;
+            case 'network':
+                loadNetworkInterfaces();
+                loadDhcpConfig();
+                loadDhcpStatus(); 
+                break;
+            case 'user': 
+                // No initial data load needed for user tab
+                break;
+        }
+    }
+
+    function initializeSettingsContent() {
+        document.getElementById('rules-tab').innerHTML = `
+            <h3 class="text-xl font-bold text-gray-200 mb-4">Custom Rules</h3>
+            <div class="overflow-x-auto border border-gray-800 rounded-lg">
+                <table class="min-w-full divide-y divide-gray-800"><thead class="bg-gray-800"><tr><th class="px-4 py-2 text-left text-xs font-bold uppercase text-gray-400">Enable</th><th class="px-4 py-2 text-left text-xs font-bold uppercase text-gray-400">Rule Name</th><th class="px-4 py-2 text-left text-xs font-bold uppercase text-gray-400">Regex</th><th class="px-4 py-2 text-left text-xs font-bold uppercase text-gray-400">Risk</th></tr></thead><tbody id="rules-body" class="divide-y divide-gray-800"></tbody></table>
+            </div>
+            <div class="flex space-x-3 pt-4">
+                <button id="add-rule-btn" class="w-full flex items-center justify-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition font-semibold space-x-2"><span>Add New Rule</span></button>
+                <button id="save-rules-btn" class="w-full flex items-center justify-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-semibold space-x-2"><span>Save Custom Rules</span></button>
+            </div>
+            
+            <h3 class="text-xl font-bold text-gray-200 mt-8 border-t border-gray-800 pt-6 mb-4">Snort Rules by Category</h3>
+            <div class="p-3 bg-indigo-900/50 border border-indigo-700 rounded-lg text-sm text-indigo-200 mb-4">
+                <p><strong>คำแนะนำ:</strong> กฎที่เปิดใช้งานอยู่ (ติ๊กถูก) คือสถานะปัจจุบันของระบบ หากต้องการเริ่มต้นใหม่ ให้กดปุ่ม <strong>"Deselect All"</strong> ในหมวดหมู่ที่สนใจ แล้วจึงเลือกเปิดเฉพาะกฎที่ต้องการ</p>
+            </div>
+            <div><input type="text" id="snort-rule-search" placeholder="Search rules by SID or message..." class="w-full px-3 py-2 rounded-lg bg-gray-800 text-white border border-gray-700 focus:ring-2 focus:ring-indigo-500"></div>
+            <div id="snort-rules-container" class="space-y-2 max-h-[40vh] overflow-y-auto p-2 border border-gray-800 rounded-lg bg-gray-900/50 mt-4"></div>
+            <div class="pt-4"><button id="save-snort-rules-btn" class="w-full flex items-center justify-center py-3 px-4 rounded-lg text-sm font-semibold text-white bg-green-600 hover:bg-green-700"><span>Save Snort Rules & Reload</span></button></div>
+        `;
+        document.getElementById('network-tab').innerHTML = `
+            <div class="p-4 bg-gray-800/50 border border-gray-700 rounded-lg text-sm text-gray-300 mb-6 space-y-2">
+                <h4 class="font-bold text-white">คำแนะนำการตั้งค่าเครือข่าย</h4>
+                <p>คุณต้องกำหนดค่าให้ถูกต้องว่า Interface ไหนคือ <strong class="text-teal-400">"ขา WAN" (รับอินเทอร์เน็ต)</strong> และอันไหนคือ <strong class="text-indigo-400">"ขา LAN" (เครือข่ายภายใน)</strong></p>
+                <ul class="list-disc list-inside pl-2">
+                    <li><strong class="text-teal-400">การตั้งค่า IP Address:</strong> ส่วนนี้ใช้สำหรับกำหนดค่า IP ของขา WAN เป็นหลัก</li>
+                    <li><strong class="text-indigo-400">DHCP Server:</strong> ส่วนนี้จะทำงานบนขา LAN เพื่อแจก IP ให้กับเครื่องลูกข่ายในวงของคุณ</li>
+                </ul>
+                <p>คุณสามารถดู IP ปัจจุบันของแต่ละ Interface ได้จากในช่องเลือกด้านล่างเพื่อช่วยในการตัดสินใจ</p>
+            </div>
+            <div><label for="net-iface" class="block mb-2 text-sm font-medium text-gray-300">เลือก Interface ที่ต้องการตั้งค่า</label><select id="net-iface" class="w-full px-3 py-2 rounded-lg bg-gray-800 border-gray-700"></select></div>
+            <div class="space-y-6 border-t border-gray-800 pt-6"><div><label for="net-ip" class="block mb-1 text-sm">IP Address</label><input type="text" id="net-ip" class="w-full px-3 py-2 rounded-lg bg-gray-800 border-gray-700"></div><div><label for="net-subnet" class="block mb-1 text-sm">Subnet (CIDR)</label><input type="text" id="net-subnet" class="w-full px-3 py-2 rounded-lg bg-gray-800 border-gray-700"></div><div><label for="net-gateway" class="block mb-1 text-sm">Gateway</label><input type="text" id="net-gateway" class="w-full px-3 py-2 rounded-lg bg-gray-800 border-gray-700"></div></div>
+            <div class="pt-2">
+                <button id="save-network-btn" class="w-full flex items-center justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-semibold text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-900 focus:ring-green-500 transition-transform transform hover:scale-105">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 24 24" fill="currentColor"><path d="M15.001 3h-6a2 2 0 0 0-2 2v2H3v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7h-4.001V5a2 2 0 0 0-2-2zM7.001 5h10v2h-10V5z"></path></svg>
+                    <span>บันทึกการตั้งค่า Interface</span>
+                </button>
+            </div>
+            <div class="space-y-6 border-t border-gray-800 pt-8 mt-8">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-lg font-semibold text-gray-200">DHCP Server (สำหรับขา LAN)</h3>
+                    <label class="inline-flex items-center cursor-pointer">
+                        <span class="mr-3 text-sm font-medium text-gray-300">ปิด / เปิด</span>
+                        <span class="relative">
+                            <input type="checkbox" id="dhcp-enabled-toggle" class="sr-only peer">
+                            <div class="w-11 h-6 bg-gray-600 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
+                        </span>
+                    </label>
+                </div>
+                <div id="dhcp-form-fields" class="space-y-6">
+                    <div><label for="dhcp-subnet" class="block mb-1 text-sm">Subnet</label><input type="text" id="dhcp-subnet" class="w-full px-3 py-2 rounded-lg bg-gray-800 border-gray-700"></div>
+                    <div><label for="dhcp-netmask" class="block mb-1 text-sm">Netmask</label><input type="text" id="dhcp-netmask" class="w-full px-3 py-2 rounded-lg bg-gray-800 border-gray-700"></div>
+                    <div class="grid grid-cols-2 gap-4"><div><label for="dhcp-range-start" class="block mb-1 text-sm">Range Start</label><input type="text" id="dhcp-range-start" class="w-full px-3 py-2 rounded-lg bg-gray-800 border-gray-700"></div><div><label for="dhcp-range-end" class="block mb-1 text-sm">Range End</label><input type="text" id="dhcp-range-end" class="w-full px-3 py-2 rounded-lg bg-gray-800 border-gray-700"></div></div>
+                    <div><label for="dhcp-routers" class="block mb-1 text-sm">Router</label><input type="text" id="dhcp-routers" class="w-full px-3 py-2 rounded-lg bg-gray-800 border-gray-700"></div>
+                    <div><label for="dhcp-dns" class="block mb-1 text-sm">DNS Servers</label><input type="text" id="dhcp-dns" class="w-full px-3 py-2 rounded-lg bg-gray-800 border-gray-700"></div>
+                    <div class="pt-2">
+                        <button id="save-dhcp-btn" class="w-full flex items-center justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-semibold text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-900 focus:ring-green-500 transition-transform transform hover:scale-105">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 24 24" fill="currentColor"><path d="M15.001 3h-6a2 2 0 0 0-2 2v2H3v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7h-4.001V5a2 2 0 0 0-2-2zM7.001 5h10v2h-10V5z"></path></svg>
+                            <span>บันทึกการตั้งค่า DHCP</span>
+                        </button>
+                    </div>
+                </div>
+            </div>`;
+        document.getElementById('user-tab').innerHTML = `<div><label for="cred-old-password" class="block mb-1 text-sm">Current Password</label><input type="password" id="cred-old-password" class="w-full bg-gray-800 rounded-lg py-3 px-4"></div><div><label for="cred-new-password" class="block mb-1 text-sm">New Password</label><input type="password" id="cred-new-password" class="w-full bg-gray-800 rounded-lg py-3 px-4"></div><div><label for="cred-confirm-password" class="block mb-1 text-sm">Confirm New Password</label><input type="password" id="cred-confirm-password" class="w-full bg-gray-800 rounded-lg py-3 px-4"></div><div class="pt-2"><button id="save-user-btn" class="w-full py-3 px-4 rounded-lg font-semibold text-white bg-green-600 hover:bg-green-700"><span>Change Password</span></button></div>`;
+        
+        document.getElementById('add-rule-btn').addEventListener('click', addRuleRow);
+        document.getElementById('save-rules-btn').addEventListener('click', saveRules);
+        document.getElementById('snort-rule-search').addEventListener('keyup', filterSnortRules);
+        document.getElementById('snort-rules-container').addEventListener('mouseover', showRuleTooltip);
+        document.getElementById('snort-rules-container').addEventListener('mouseout', hideRuleTooltip);
+        document.getElementById('snort-rules-container').addEventListener('mousemove', moveRuleTooltip);
+        document.getElementById('snort-rules-container').addEventListener('click', handleSnortListClick);
+        document.getElementById('save-snort-rules-btn').addEventListener('click', saveSnortRules);
+        document.getElementById('net-iface').addEventListener('change', (e) => loadNetworkConfig(e.target.value));
+        document.getElementById('save-network-btn').addEventListener('click', saveNetwork);
+        document.getElementById('dhcp-enabled-toggle').addEventListener('change', (e) => toggleDhcpFields(e.target.checked));
+        document.getElementById('save-dhcp-btn').addEventListener('click', saveDhcp);
+        document.getElementById('save-user-btn').addEventListener('click', saveUser);
+    }
+    
+    // --- All Functions for Settings (Rules, Snort, Network, User) ---
+    async function loadSnortRules() {
+        const container = document.getElementById('snort-rules-container');
+        container.innerHTML = `<div class="text-center p-4">Loading rule categories...</div>`;
+        const res = await apiCall('/api/snort_rules');
+        if (res && res.success) displaySnortRules(res.rules); else if (res) container.innerHTML = `<div class="p-4 text-red-400">${res.message}</div>`;
+    }
+
+    const escapeHTML = (str) => str.replace(/[&<>'"]/g, tag => ({'&': '&amp;','<': '&lt;','>': '&gt;',"'": '&#39;','"': '&quot;'}[tag]));
+
+    function displaySnortRules(categories) {
+        const container = document.getElementById('snort-rules-container'); 
+        container.innerHTML = '';
+        if (Object.keys(categories).length === 0) {
+            container.innerHTML = `<div class="p-4 text-gray-400">No Snort rule categories found.</div>`;
+            return;
+        }
+
+        Object.keys(categories).forEach(category => {
+            const rules = categories[category];
+            const details = document.createElement('details'); 
+            details.className = 'bg-gray-800 rounded-lg border border-gray-700';
+            details.innerHTML = `
+            <summary class="p-3 cursor-pointer flex justify-between items-center font-semibold text-gray-200 hover:bg-gray-700/50">
+                <span>${category} <span class="text-gray-400 text-sm">(${rules.length} rules)</span></span>
+                <svg class="accordion-arrow w-5 h-5 text-gray-400 transition-transform" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+            </summary>
+            <div class="p-4 border-t border-gray-700 space-y-3">
+                <div class="flex space-x-2 mb-3"><button class="select-all-btn px-2 py-1 text-xs bg-gray-600 hover:bg-gray-500 rounded">Select All</button><button class="deselect-all-btn px-2 py-1 text-xs bg-gray-600 hover:bg-gray-500 rounded">Deselect All</button></div>
+                ${rules.map(r => `
+                    <div class="rule-item" data-rule-text="sid:${r.sid} ${r.msg.toLowerCase()}">
+                        <label class="flex items-center space-x-3 text-sm text-gray-300">
+                            <input type="checkbox" value="${r.sid}" class="h-4 w-4 rounded bg-gray-700 border-gray-600 text-indigo-500 focus:ring-indigo-500" ${r.enabled ? 'checked' : ''}>
+                            <span><strong>SID:${r.sid}</strong> - ${escapeHTML(r.msg)}</span>
+                            <svg data-sid="${r.sid}" data-msg="${escapeHTML(r.msg)}" data-classtype="${r.classtype || 'N/A'}" data-reference="${r.reference || 'N/A'}" xmlns="http://www.w3.org/2000/svg" class="info-icon h-4 w-4 text-gray-500 cursor-pointer" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                        </label>
+                    </div>
+                `).join('')}
+            </div>`;
+            container.appendChild(details);
+        });
+    }
+
+    // --- Tooltip Logic ---
+    const ruleTooltip = document.getElementById('rule-tooltip');
+    function showRuleTooltip(e) {
+        const infoIcon = e.target.closest('.info-icon');
+        if (!infoIcon) return;
+        const { sid, msg, classtype, reference } = infoIcon.dataset;
+        let referenceHTML = 'N/A';
+        if (reference !== 'N/A') {
+            const [type, value] = reference.split(',');
+            const url = `https://${value.trim()}`;
+            referenceHTML = (type.trim().toLowerCase() === 'url') 
+                ? `<a href="${url}" target="_blank" class="text-indigo-400 hover:underline">${value.trim()}</a>`
+                : `${type.trim().toUpperCase()}: ${value.trim()}`;
+        }
+        const friendlyClasstype = classtype.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+        ruleTooltip.innerHTML = `<div class="font-bold mb-2 pb-2 border-b border-gray-600">SID: ${sid}</div><p class="mb-2">${msg}</p><div class="text-xs text-gray-400"><p><strong class="font-semibold text-gray-300">Category:</strong> ${friendlyClasstype}</p><p><strong class="font-semibold text-gray-300">Reference:</strong> ${referenceHTML}</p></div>`;
+        ruleTooltip.classList.remove('hidden');
+    }
+    function hideRuleTooltip(e) {
+        if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('.info-icon')) {
+             ruleTooltip.classList.add('hidden');
+        }
+    }
+    function moveRuleTooltip(e) {
+        if (!ruleTooltip.classList.contains('hidden')) {
+            ruleTooltip.style.left = `${e.pageX + 15}px`;
+            ruleTooltip.style.top = `${e.pageY + 15}px`;
+        }
+    }
+    
+    async function loadNetworkInterfaces() {
+        const select = document.getElementById('net-iface');
+        const res = await apiCall('/api/network/interfaces');
+        if (res && res.success) {
+            select.innerHTML = res.interfaces.map(i => 
+                `<option value="${i.name}">${i.name} (${i.ip})</option>`
+            ).join('');
+            if (res.interfaces.length > 0) {
+                loadNetworkConfig(res.interfaces[0].name);
+            }
+        }
+    }
+    
+    function toggleDhcpFields(enabled) {
+        const fields = document.querySelectorAll('#dhcp-form-fields input, #dhcp-form-fields select, #save-dhcp-btn');
+        fields.forEach(field => {
+            field.disabled = !enabled;
+            field.classList.toggle('opacity-50', !enabled);
+            field.classList.toggle('cursor-not-allowed', !enabled);
+        });
+    }
+
+    async function loadDhcpStatus() {
+        const res = await apiCall('/api/dhcp/status');
+        if (res && res.success) {
+            const isEnabled = res.status === 'active';
+            document.getElementById('dhcp-enabled-toggle').checked = isEnabled;
+            toggleDhcpFields(isEnabled);
+        } else {
+            toggleDhcpFields(false);
+        }
+    }
+
+    async function saveDhcp(e) {
+        const btn = e.currentTarget;
+        const isEnabled = document.getElementById('dhcp-enabled-toggle').checked;
+        btn.disabled = true;
+        btn.querySelector('span').textContent = 'กำลังบันทึก...';
+        
+        const data = {
+            enabled: isEnabled,
+            subnet: document.getElementById('dhcp-subnet').value,
+            netmask: document.getElementById('dhcp-netmask').value,
+            range_start: document.getElementById('dhcp-range-start').value,
+            range_end: document.getElementById('dhcp-range-end').value,
+            routers: document.getElementById('dhcp-routers').value,
+            dns: document.getElementById('dhcp-dns').value,
+        };
+
+        const result = await apiCall('/api/dhcp/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+        if(result) showResultModal(result.success ? 'Success' : 'Error', result.message, result.success);
+        
+        btn.disabled = false;
+        btn.querySelector('span').textContent = 'บันทึกการตั้งค่า DHCP';
+        loadDhcpStatus();
+    }
+
+    // --- Initial Load ---
+    loadIPs();
+    setInterval(loadIPs, 30000);
+    initializeSettingsContent();
+    document.querySelector('.tab-btn[data-tab="rules"]').click();
+
+    // --- Helper Functions (pasted for completeness) ---
+    async function loadRules() {
+        const rules = await apiCall('/api/rules'); if (!rules) return; currentRules = rules;
+        const tbody = document.getElementById('rules-body'); tbody.innerHTML = '';
+        currentRules.forEach((r, index) => {
+            const tr = document.createElement('tr'); tr.dataset.index = index; tr.className = "table-row-hover";
+            tr.innerHTML = `<td class="px-4 py-3"><input type="checkbox" class="rule-enabled h-4 w-4 rounded bg-gray-700" ${r.enabled ? 'checked' : ''}></td><td class="px-4 py-3 text-gray-300">${r.name}</td><td class="px-4 py-3 font-mono text-sm text-gray-400">${r.regex}</td><td class="px-4 py-3"><select class="rule-risk bg-gray-700 text-white rounded-md px-2 py-1"><option value="สูง" ${r.risk === 'สูง' ? 'selected' : ''}>สูง</option><option value="กลาง" ${r.risk === 'กลาง' ? 'selected' : ''}>กลาง</option><option value="ต่ำ" ${r.risk === 'ต่ำ' ? 'selected' : ''}>ต่ำ</option></select></td>`;
+            tbody.appendChild(tr);
+        });
+    }
+    function addRuleRow() {
+        const tbody = document.getElementById('rules-body');
+        const tr = document.createElement('tr'); tr.className = "table-row-hover is-new-rule";
+        tr.innerHTML = `<td class="px-4 py-3"><input type="checkbox" class="rule-enabled h-4 w-4" checked></td><td class="px-4 py-3"><input type="text" class="rule-name w-full bg-gray-700 p-1 rounded" placeholder="Rule Name"></td><td class="px-4 py-3"><input type="text" class="rule-regex w-full bg-gray-700 p-1 rounded" placeholder="Regex"></td><td class="px-4 py-3"><select class="rule-risk bg-gray-700 rounded-md p-1"><option value="สูง">สูง</option><option value="กลาง" selected>กลาง</option><option value="ต่ำ">ต่ำ</option></select></td>`;
+        tbody.appendChild(tr);
+    }
+    async function saveRules(event) {
+        const btn = event.currentTarget; btn.disabled = true; btn.querySelector('span').textContent = 'กำลังบันทึก...';
+        const payload = []; let valid = true;
+        document.querySelectorAll('#rules-body tr').forEach(tr => {
+            let ruleData;
+            if (tr.classList.contains('is-new-rule')) { const name = tr.querySelector('.rule-name').value.trim(); const regex = tr.querySelector('.rule-regex').value.trim(); if (!name || !regex) valid = false; ruleData = { id: `new_${Date.now()}`, name, regex }; } else { ruleData = { ...currentRules[parseInt(tr.dataset.index, 10)] }; }
+            ruleData.enabled = tr.querySelector('.rule-enabled').checked; ruleData.risk = tr.querySelector('.rule-risk').value; payload.push(ruleData);
+        });
+        if (!valid) { showResultModal('Invalid Input', 'New rules must have a name and regex.', false); btn.disabled = false; btn.querySelector('span').textContent = 'Save Custom Rules'; return; }
+        const result = await apiCall('/api/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules: payload }) });
+        if(result) showResultModal(result.success ? 'Success' : 'Error', result.message, result.success);
+        btn.disabled = false; btn.querySelector('span').textContent = 'Save Custom Rules'; loadRules();
+    }
+    function filterSnortRules(e) {
+        const term = e.target.value.toLowerCase();
+        document.querySelectorAll('#snort-rules-container details').forEach(d => {
+            let hasMatch = false;
+            d.querySelectorAll('.rule-item').forEach(item => { const isVisible = item.dataset.ruleText.includes(term); item.style.display = isVisible ? 'block' : 'none'; if (isVisible) hasMatch = true; });
+            d.style.display = hasMatch ? 'block' : 'none'; if (term && hasMatch) d.open = true;
+        });
+    }
+    function handleSnortListClick(e) {
+        const contentDiv = e.target.closest('.p-4'); if (!contentDiv) return;
+        if (e.target.classList.contains('select-all-btn')) { contentDiv.querySelectorAll('input[type="checkbox"]').forEach(c => c.checked = true); } 
+        else if (e.target.classList.contains('deselect-all-btn')) { contentDiv.querySelectorAll('input[type="checkbox"]').forEach(c => c.checked = false); }
+    }
+    async function saveSnortRules(e) {
+        const btn = e.currentTarget; btn.disabled = true; btn.querySelector('span').textContent = 'กำลังบันทึก...';
+        const enabled_sids = Array.from(document.querySelectorAll('#snort-rules-container input:checked')).map(cb => cb.value);
+        const result = await apiCall('/api/snort_rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled_sids }) });
+        if(result) showResultModal(result.success ? 'Success' : 'Error', result.message, result.success);
+        btn.disabled = false; btn.querySelector('span').textContent = 'Save Snort Rules & Reload';
+    }
+    async function loadNetworkConfig(iface) { const res = await apiCall(`/api/network/config/${iface}`); if (res && res.success) { document.getElementById('net-ip').value = res.config.ip || ''; document.getElementById('net-subnet').value = res.config.subnet || ''; document.getElementById('net-gateway').value = res.config.gateway || ''; } }
+    async function saveNetwork(e) { const btn = e.currentTarget; btn.disabled = true; btn.querySelector('span').textContent = 'กำลังบันทึก...'; const data = { interface: document.getElementById('net-iface').value, ip: document.getElementById('net-ip').value, subnet: document.getElementById('net-subnet').value, gateway: document.getElementById('net-gateway').value }; const result = await apiCall('/api/network', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); if(result) showResultModal(result.success ? 'Success' : 'Error', result.message, result.success); btn.disabled = false; btn.querySelector('span').textContent = 'บันทึกการตั้งค่า Interface'; }
+    async function loadDhcpConfig() { const res = await apiCall('/api/dhcp/config'); if (res && res.success) { document.getElementById('dhcp-subnet').value = res.config.subnet || ''; document.getElementById('dhcp-netmask').value = res.config.netmask || ''; document.getElementById('dhcp-range-start').value = res.config.range_start || ''; document.getElementById('dhcp-range-end').value = res.config.range_end || ''; document.getElementById('dhcp-routers').value = res.config.routers || ''; document.getElementById('dhcp-dns').value = res.config.dns || ''; } }
+    async function saveUser(e) { const btn = e.currentTarget; btn.disabled = true; btn.querySelector('span').textContent = 'Saving...'; const data = { old_password: document.getElementById('cred-old-password').value, new_password: document.getElementById('cred-new-password').value, confirm_password: document.getElementById('cred-confirm-password').value }; const result = await apiCall('/api/user/change_password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); if(result) { showResultModal(result.success ? 'Success' : 'Error', result.message, result.success); if(result.success) { document.getElementById('cred-old-password').value = ''; document.getElementById('cred-new-password').value = ''; document.getElementById('cred-confirm-password').value = ''; } } btn.disabled = false; btn.querySelector('span').textContent = 'Change Password'; }
+
+});
+</script>
+
+</body>
+</html>
